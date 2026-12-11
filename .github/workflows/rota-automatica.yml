@@ -1,13 +1,13 @@
 name: Rota automática
 
 # Horários em UTC (Brasília = UTC-3):
-#   15:40 UTC = 12h40 -> Rota da Tarde (de hoje)
-#   21:50 UTC = 18h50 -> Rota da Manhã (de amanhã)
+#   15:30 UTC = 12h30 -> Rota da Tarde (de hoje); leva ~8 min, chega por volta de 12h40
+#   21:40 UTC = 18h40 -> Rota da Manhã (de amanhã); chega por volta de 18h50
 # O GitHub pode atrasar alguns minutos o disparo agendado.
 on:
   schedule:
-    - cron: "40 15 * * *"
-    - cron: "50 21 * * *"
+    - cron: "30 15 * * *"
+    - cron: "40 21 * * *"
   workflow_dispatch:
     inputs:
       tela:
@@ -61,7 +61,7 @@ jobs:
           IN_SEM_ENVIO: ${{ inputs.sem_envio }}
         run: |
           if [ "$EVENTO" = "schedule" ]; then
-            if [ "$AGENDA" = "40 15 * * *" ]; then TELA=tarde; else TELA=manha; fi
+            if [ "$AGENDA" = "30 15 * * *" ]; then TELA=tarde; else TELA=manha; fi
             python automacao/rota_automatica.py "$TELA"
           else
             ARGS=("$IN_TELA")
