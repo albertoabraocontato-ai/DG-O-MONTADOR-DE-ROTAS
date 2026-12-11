@@ -7,7 +7,7 @@ Roda grátis no GitHub Actions (`.github/workflows/rota-automatica.yml`):
 
 Não usa o PDF: lê direto a tabela da tela (Endereço, Entrega início/final, Produtos), que já vem com as colunas separadas.
 
-O envio principal é por **WhatsApp** (Whapi.Cloud). E-mail (Gmail) é opcional.
+O envio principal é pelo **Telegram** (bot oficial, grátis) para um grupo. WhatsApp (Whapi) e e-mail (Gmail) são opcionais.
 
 ## Configuração (GitHub > Settings > Secrets and variables > Actions > New repository secret)
 
@@ -18,6 +18,8 @@ O envio principal é por **WhatsApp** (Whapi.Cloud). E-mail (Gmail) é opcional.
 | `GMAIL_USUARIO` | o Gmail que vai enviar |
 | `GMAIL_SENHA_APP` | senha de app do Google (myaccount.google.com/apppasswords; exige verificação em 2 etapas) |
 | `EMAIL_PARA` | quem recebe (vários separados por vírgula) |
+| `TELEGRAM_TOKEN` | token do bot criado no @BotFather |
+| `TELEGRAM_CHAT_ID` | id do grupo (se faltar, o robô acha sozinho os grupos do bot e mostra o id no log) |
 | `WHAPI_TOKEN` | token do canal no Whapi.Cloud (plano Sandbox grátis; o canal é um WhatsApp conectado por QR code) |
 | `WHATSAPP_DESTINOS` | números que recebem a rota, separados por vírgula, com DDD (ex.: 31999999999,31988888888) |
 

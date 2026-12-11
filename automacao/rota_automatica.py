@@ -16,6 +16,7 @@ Variáveis de ambiente (cadastre como Secrets no GitHub, nunca no código):
   MRT_USUARIO, MRT_SENHA                  login do sistema Fabbri
   DG_URL (padrão https://dg-rotas.onrender.com), DG_CHAVE (o ACESSO_CHAVE do Render)
   GMAIL_USUARIO, GMAIL_SENHA_APP, EMAIL_PARA (um ou mais, separados por vírgula)
+  TELEGRAM_TOKEN, TELEGRAM_CHAT_ID (opcional)  -> Telegram (envio principal)
   WHAPI_TOKEN, WHATSAPP_DESTINOS (números separados por vírgula)  -> WhatsApp via Whapi.Cloud
 
 Por segurança o log NÃO imprime endereços (o repositório é público e os logs também).
@@ -256,6 +257,48 @@ def enviar_whatsapp(texto):
     return True
 
 
+def _telegram_html(texto):
+    t = html.escape(texto, quote=False)
+    return re.sub(r"\*(.+?)\*", r"<b>\1</b>", t)
+
+
+def enviar_telegram(texto):
+    """Telegram (grátis, oficial). TELEGRAM_TOKEN = token do bot (BotFather).
+    TELEGRAM_CHAT_ID = id do grupo; se faltar, o robô procura os grupos em que o bot foi adicionado."""
+    token = env("TELEGRAM_TOKEN", False)
+    if not token:
+        log("Telegram não configurado (TELEGRAM_TOKEN); pulando.")
+        return False
+    api = f"https://api.telegram.org/bot{token}"
+    chats = [c.strip() for c in (env("TELEGRAM_CHAT_ID", False) or "").split(",") if c.strip()]
+    with httpx.Client(timeout=60) as c:
+        if not chats:
+            upd = c.get(f"{api}/getUpdates").json().get("result", [])
+            achados = {}
+            for u in upd:
+                for k in ("message", "my_chat_member", "channel_post"):
+                    ch = (u.get(k) or {}).get("chat")
+                    if ch and ch.get("type") in ("group", "supergroup"):
+                        achados[str(ch["id"])] = ch.get("title")
+            chats = list(achados)
+            for cid, nome in achados.items():
+                log(f"Grupo do Telegram encontrado: '{nome}' -> TELEGRAM_CHAT_ID={cid}")
+            if not chats:
+                log("Nenhum grupo encontrado: adicione o bot ao grupo e mande uma mensagem lá.")
+                return False
+        ok = 0
+        for cid in chats:
+            for bl in _dividir(texto, 3800):
+                r = c.post(f"{api}/sendMessage", json={"chat_id": cid, "text": _telegram_html(bl),
+                                                       "parse_mode": "HTML", "disable_web_page_preview": True})
+                if r.status_code == 200:
+                    ok += 1
+                else:
+                    log(f"Telegram respondeu {r.status_code}: {r.json().get('description')}")
+    log(f"Telegram: {ok} mensagem(ns) enviada(s).")
+    return ok > 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("tela", choices=list(TELAS))
@@ -278,9 +321,10 @@ def main():
         texto = montar_mensagem(a.tela, data, plano, sem_endereco)
     if a.sem_envio:
         return
+    ok_tg = enviar_telegram(texto)
     ok_wpp = enviar_whatsapp(texto)
     ok_email = enviar_email(f"🚚 {titulo}", texto)
-    if not (ok_email or ok_wpp):
+    if not (ok_tg or ok_email or ok_wpp):
         sys.exit("Nenhum canal de envio configurado.")
 
 
