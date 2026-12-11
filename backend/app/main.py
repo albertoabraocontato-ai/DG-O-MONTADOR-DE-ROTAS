@@ -211,6 +211,9 @@ def filtros(pid: str, f: Filtros):
             p["filtros"]["ate_item"] = None
             dados["ate_item"] = None
         planner.atualizar_filtros(p, **dados)
+    if any(r.get("paradas") for r in p.get("rotas") or []):
+        # mudou o conjunto de paradas: refaz a divisão e o benchmark (senão sobra rota com 1 parada)
+        return planner.roteirizar(p)
     return planner.recalcular(p)
 
 

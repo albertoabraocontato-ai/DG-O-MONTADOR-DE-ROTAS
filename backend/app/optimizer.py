@@ -395,7 +395,10 @@ def benchmark(p: Problema, ks=(1, 2, 3), max_minutos_rota=240, k_forcado=None):
                       f"em {rec['resumo']['maior_rota_min']} min (limite {int(max_minutos_rota)} min).")
             # se um motorista a mais reduz muito o tempo com pouco km extra, sugere como alternativa
         else:
-            rec = min(melhores_por_k.values(), key=lambda o: (o["resumo"]["atraso_min"], o["resumo"]["score"]))
+            # menor atraso; empatando, a que termina a maior rota mais cedo; depois menos motoristas
+            rec = min(melhores_por_k.values(),
+                      key=lambda o: (o["resumo"]["atraso_min"], o["resumo"]["atrasados"],
+                                     o["resumo"]["maior_rota_min"], o["k"]))
             motivo = ("Nenhuma opção cumpriu todas as janelas dentro do limite de tempo; escolhida a de menor atraso "
                       f"({rec['resumo']['atrasados']} parada(s), {rec['resumo']['atraso_min']} min).")
     rec["recomendada"] = True
