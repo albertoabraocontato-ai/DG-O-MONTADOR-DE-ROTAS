@@ -127,7 +127,10 @@ async def importar(turno: str = Form(...), data: str | None = Form(None), texto:
             except Exception:
                 pass
     itens, metodo = [], "heuristico"
-    precisa_ia = usar_ia or tem_imagem
+    tem_pdf = any(t == "application/pdf" for _, t in recebidos)
+    # PDF de romaneio real (tabela com células em várias linhas) confunde o leitor simples:
+    # com IA configurada, o PDF vai direto para ela; o leitor simples fica só de reserva.
+    precisa_ia = usar_ia or tem_imagem or (tem_pdf and bool(config.provedor_ia()))
     if not precisa_ia:
         itens = interpretar_texto(bruto)
         if not itens and recebidos:
@@ -138,9 +141,11 @@ async def importar(turno: str = Form(...), data: str | None = Form(None), texto:
                                      "GEMINI_API_KEY (grátis) ou ANTHROPIC_API_KEY. Sem ela, cole o texto.")
         try:
             itens = agent.extrair_itens_com_ia(texto=texto, arquivos=recebidos)
+            metodo = "ia"
         except Exception as e:
-            raise HTTPException(502, f"Não consegui ler com a IA: {e}")
-        metodo = "ia"
+            itens = [] if (usar_ia or tem_imagem) else interpretar_texto(bruto)
+            if not itens:
+                raise HTTPException(502, f"Não consegui ler com a IA: {e}")
     if not itens:
         raise HTTPException(400, "Nenhum item reconhecido. Confira o arquivo ou use 'Ler com IA'.")
     plano = _ok(lambda: planner.novo_plano(turno, itens, data))
