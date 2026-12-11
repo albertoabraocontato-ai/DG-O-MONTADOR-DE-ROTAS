@@ -73,6 +73,10 @@ def aplicar_memorias(plano):
                 preparar_item(it)
                 it.pop("lat", None)
                 usados[mid] = {"id": mid}
+        if regras.get("nao_adiantar_apos") and it.get("janela_inicio") and \
+                str(it["janela_inicio"]).zfill(5) >= regras["nao_adiantar_apos"][0]:
+            it["nao_adiantar"] = True
+            usados[regras["nao_adiantar_apos"][1]] = {"id": regras["nao_adiantar_apos"][1]}
         for trecho, mid in regras["nao_adiantar_trechos"]:
             if trecho and trecho in k:
                 it["nao_adiantar"] = True

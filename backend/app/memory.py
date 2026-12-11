@@ -17,6 +17,7 @@ Tipos estruturados aplicados automaticamente pelo motor:
   retorno_base           {"valor": false}
   correcao_endereco      {"de": "R Pe Eustaquio 1200", "para": "Rua Padre Eustáquio, 1200 - Carlos Prates"}
   nao_adiantar_endereco  {"trecho": "Rua X, 100"}  -> sempre marcar como não pode adiantar
+  nao_adiantar_apos      {"hora": "16:00"}  -> janela que começa nesse horário ou depois: não pode adiantar
 Tipo livre (só contexto para a IA):
   preferencia            {}  ("prefiro que o motorista 1 pegue a Pampulha")
 """
@@ -31,7 +32,7 @@ from .parsing import chave
 TIPOS_ESTRUTURADOS = {
     "ignorar_bairro", "ignorar_retiradas", "eixo_bairro", "motoristas_padrao", "max_minutos_rota",
     "tempo_servico_min", "nao_adiantar_aguardar", "janela_inicio_rigida", "retorno_base",
-    "correcao_endereco", "nao_adiantar_endereco",
+    "correcao_endereco", "nao_adiantar_endereco", "nao_adiantar_apos",
 }
 TIPOS = sorted(TIPOS_ESTRUTURADOS | {"preferencia"})
 
@@ -135,7 +136,8 @@ def regras_para_motor(turno: str | None):
     """Converte memórias em parâmetros concretos para o motor. Retorna (regras, ids_usados)."""
     regras = {"ignorar_bairros": [], "eixos": {}, "motoristas": None, "max_minutos_rota": None,
               "tempo_servico_min": None, "ignorar_retiradas": None, "nao_adiantar_aguardar": None,
-              "janela_inicio_rigida": None, "retorno_base": None, "correcoes": [], "nao_adiantar_trechos": []}
+              "janela_inicio_rigida": None, "retorno_base": None, "correcoes": [], "nao_adiantar_trechos": [],
+              "nao_adiantar_apos": None}
     usados = {}
     escalar = {"motoristas_padrao": ("motoristas", "n"), "max_minutos_rota": ("max_minutos_rota", "min"),
                "tempo_servico_min": ("tempo_servico_min", "min"), "ignorar_retiradas": ("ignorar_retiradas", "valor"),
@@ -158,6 +160,11 @@ def regras_para_motor(turno: str | None):
             regras["correcoes"].append((chave(d["de"]), d["para"], m["id"]))
         elif t == "nao_adiantar_endereco" and d.get("trecho"):
             regras["nao_adiantar_trechos"].append((chave(d["trecho"]), m["id"]))
+        elif t == "nao_adiantar_apos" and d.get("hora") and regras["nao_adiantar_apos"] is None:
+            import re
+            mh = re.match(r"\s*(\d{1,2})\s*(?:[:h]\s*(\d{2}))?", str(d["hora"]))
+            if mh:
+                regras["nao_adiantar_apos"] = (f"{int(mh.group(1)):02d}:{mh.group(2) or '00'}", m["id"])
     return regras, usados
 
 
