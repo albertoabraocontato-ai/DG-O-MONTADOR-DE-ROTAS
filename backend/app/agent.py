@@ -322,7 +322,9 @@ def extrair_itens_com_ia(pdf_bytes: bytes | None = None, texto: str | None = Non
              "tiver dois endereços diferentes, gere dois objetos com o mesmo número); janelas no formato HH:MM; "
              "nao_adiantar=true quando houver restrição de não adiantar/antecipar/somente a partir de; "
              "retirada=true quando a linha for apenas retirada/coleta; mantenha complemento (apto/bloco/sala) no "
-             "endereço; cidade padrão Belo Horizonte.")
+             "endereço; cidade padrão Belo Horizonte. Quando houver colunas de horário (ex.: 'Entrega - Início' e "
+             "'Entrega - Final'), a primeira hora do item é janela_inicio e a segunda é janela_fim; use null só se "
+             "o item realmente não tiver horário.")
     content = []
     arquivos = list(arquivos or [])
     if pdf_bytes:

@@ -146,6 +146,7 @@ async def importar(turno: str = Form(...), data: str | None = Form(None), texto:
             try:
                 itens = agent.extrair_itens_com_ia(texto=texto, arquivos=recebidos)
                 metodo = "ia"
+                _completar_janelas(itens, bruto)
             except Exception as e:
                 itens = [] if (usar_ia or tem_imagem) else interpretar_texto(bruto)
                 if not itens:
@@ -160,6 +161,20 @@ async def importar(turno: str = Form(...), data: str | None = Form(None), texto:
         return plano
 
     return await run_in_threadpool(_processar)
+
+
+def _completar_janelas(itens, bruto: str):
+    """Rede de segurança: se a IA deixou de fora o horário, busca no texto do romaneio a linha que começa
+    com o número do item e pega as duas primeiras horas (início e fim)."""
+    import re
+    for it in itens:
+        if it.get("janela_inicio") and it.get("janela_fim"):
+            continue
+        m = re.search(rf"(?m)^\s*{re.escape(str(it.get('numero')))}\s+.*?(\d{{1,2}}[:h]\d{{2}}).*?(\d{{1,2}}[:h]\d{{2}})", bruto or "")
+        if m:
+            ini, fim = (x.replace("h", ":").zfill(5) for x in m.groups())
+            it["janela_inicio"] = it.get("janela_inicio") or ini
+            it["janela_fim"] = it.get("janela_fim") or fim
 
 
 class NovoPlanoJSON(BaseModel):

@@ -127,7 +127,8 @@ ESQUEMA_ITENS = {
         "retirada": {"type": "boolean"},
         "produtos": {"type": "string"},
         "observacoes": {"type": "string"},
-    }, "required": ["numero", "endereco", "bairro", "cidade", "nao_adiantar", "retirada"]}}},
+    }, "required": ["numero", "endereco", "bairro", "cidade", "janela_inicio", "janela_fim", "nao_adiantar",
+                 "retirada"]}}},
     "required": ["itens"],
 }
 
