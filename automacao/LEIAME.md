@@ -7,6 +7,8 @@ Roda grátis no GitHub Actions (`.github/workflows/rota-automatica.yml`):
 
 Não usa o PDF: lê direto a tabela da tela (Endereço, Entrega início/final, Produtos), que já vem com as colunas separadas.
 
+O envio principal é por **WhatsApp** (Whapi.Cloud). E-mail (Gmail) é opcional.
+
 ## Configuração (GitHub > Settings > Secrets and variables > Actions > New repository secret)
 
 | Secret | O que é |
@@ -16,7 +18,8 @@ Não usa o PDF: lê direto a tabela da tela (Endereço, Entrega início/final, P
 | `GMAIL_USUARIO` | o Gmail que vai enviar |
 | `GMAIL_SENHA_APP` | senha de app do Google (myaccount.google.com/apppasswords; exige verificação em 2 etapas) |
 | `EMAIL_PARA` | quem recebe (vários separados por vírgula) |
-| `WHATSAPP_TELEFONE` / `WHATSAPP_CALLMEBOT_KEY` | opcional, CallMeBot (grátis, só para o próprio número) |
+| `WHAPI_TOKEN` | token do canal no Whapi.Cloud (plano Sandbox grátis; o canal é um WhatsApp conectado por QR code) |
+| `WHATSAPP_DESTINOS` | números que recebem a rota, separados por vírgula, com DDD (ex.: 31999999999,31988888888) |
 
 ## Testar na hora
 

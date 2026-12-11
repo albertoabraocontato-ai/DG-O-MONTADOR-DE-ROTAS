@@ -6,7 +6,7 @@ Fluxo:
      (Endereço, Entrega início, Entrega final, Produtos). Não gera PDF: a tabela já vem com as
      colunas separadas, então não existe o problema de colunas grudadas da leitura do PDF.
   3. Cria o plano no DG Rotas (POST /api/planos) e roteiriza (benchmark de 1 a 3 motoristas).
-  4. Envia o resultado por e-mail (Gmail) e, se configurado, por WhatsApp (CallMeBot).
+  4. Envia o resultado por WhatsApp (Whapi.Cloud) e/ou e-mail (Gmail), conforme o que estiver configurado.
 
 Uso:  python automacao/rota_automatica.py tarde      (rota de hoje, turno 13:30)
       python automacao/rota_automatica.py manha      (rota de amanhã, turno 06:00)
@@ -16,7 +16,7 @@ Variáveis de ambiente (cadastre como Secrets no GitHub, nunca no código):
   MRT_USUARIO, MRT_SENHA                  login do sistema Fabbri
   DG_URL (padrão https://dg-rotas.onrender.com), DG_CHAVE (o ACESSO_CHAVE do Render)
   GMAIL_USUARIO, GMAIL_SENHA_APP, EMAIL_PARA (um ou mais, separados por vírgula)
-  WHATSAPP_TELEFONE, WHATSAPP_CALLMEBOT_KEY  (opcional)
+  WHAPI_TOKEN, WHATSAPP_DESTINOS (números separados por vírgula)  -> WhatsApp via Whapi.Cloud
 
 Por segurança o log NÃO imprime endereços (o repositório é público e os logs também).
 """
@@ -216,26 +216,43 @@ def enviar_email(assunto, texto):
     return True
 
 
-def enviar_whatsapp(texto):
-    tel, key = env("WHATSAPP_TELEFONE", False), env("WHATSAPP_CALLMEBOT_KEY", False)
-    if not (tel and key):
-        log("WhatsApp não configurado; pulando.")
-        return False
-    # CallMeBot aceita mensagens até ~4000 caracteres: divide por motorista se precisar.
+def _dividir(texto, limite=3500):
     blocos, atual = [], ""
     for parte in texto.split("\n\n"):
-        if len(atual) + len(parte) > 3500 and atual:
+        if len(atual) + len(parte) > limite and atual:
             blocos.append(atual)
             atual = ""
         atual += ("\n\n" if atual else "") + parte
     blocos.append(atual)
-    with httpx.Client(timeout=60) as c:
-        for bl in blocos:
-            r = c.get("https://api.callmebot.com/whatsapp.php", params={"phone": tel, "text": bl, "apikey": key})
-            if r.status_code != 200:
-                log(f"WhatsApp respondeu {r.status_code}.")
-            time.sleep(3)
-    log(f"WhatsApp enviado ({len(blocos)} mensagem(ns)).")
+    return blocos
+
+
+def _numero(n):
+    d = re.sub(r"\D", "", n)
+    return d if d.startswith("55") and len(d) >= 12 else "55" + d
+
+
+def enviar_whatsapp(texto):
+    """WhatsApp via Whapi.Cloud (plano Sandbox grátis: até 5 conversas/mês, 150 mensagens/dia).
+    WHAPI_TOKEN = token do canal; WHATSAPP_DESTINOS = números separados por vírgula (com DDD)."""
+    token = env("WHAPI_TOKEN", False)
+    destinos = [_numero(n) for n in (env("WHATSAPP_DESTINOS", False) or "").split(",") if n.strip()]
+    if not (token and destinos):
+        log("WhatsApp não configurado (WHAPI_TOKEN/WHATSAPP_DESTINOS); pulando.")
+        return False
+    blocos = _dividir(texto)
+    falhas = 0
+    with httpx.Client(timeout=60, headers={"Authorization": f"Bearer {token}"}) as c:
+        for i, dest in enumerate(destinos, start=1):
+            for bl in blocos:
+                r = c.post("https://gate.whapi.cloud/messages/text", json={"to": dest, "body": bl})
+                if r.status_code >= 300:
+                    falhas += 1
+                    log(f"WhatsApp: falha no destino {i} (HTTP {r.status_code}).")
+                time.sleep(2)
+    log(f"WhatsApp: {len(blocos)} mensagem(ns) para {len(destinos)} número(s), {falhas} falha(s).")
+    if falhas == len(destinos) * len(blocos):
+        sys.exit("Nenhuma mensagem de WhatsApp foi aceita.")
     return True
 
 
@@ -261,8 +278,8 @@ def main():
         texto = montar_mensagem(a.tela, data, plano, sem_endereco)
     if a.sem_envio:
         return
-    ok_email = enviar_email(f"🚚 {titulo}", texto)
     ok_wpp = enviar_whatsapp(texto)
+    ok_email = enviar_email(f"🚚 {titulo}", texto)
     if not (ok_email or ok_wpp):
         sys.exit("Nenhum canal de envio configurado.")
 

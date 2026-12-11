@@ -50,8 +50,8 @@ jobs:
           GMAIL_USUARIO: ${{ secrets.GMAIL_USUARIO }}
           GMAIL_SENHA_APP: ${{ secrets.GMAIL_SENHA_APP }}
           EMAIL_PARA: ${{ secrets.EMAIL_PARA }}
-          WHATSAPP_TELEFONE: ${{ secrets.WHATSAPP_TELEFONE }}
-          WHATSAPP_CALLMEBOT_KEY: ${{ secrets.WHATSAPP_CALLMEBOT_KEY }}
+          WHAPI_TOKEN: ${{ secrets.WHAPI_TOKEN }}
+          WHATSAPP_DESTINOS: ${{ secrets.WHATSAPP_DESTINOS }}
           EVENTO: ${{ github.event_name }}
           AGENDA: ${{ github.event.schedule }}
           IN_TELA: ${{ inputs.tela }}
