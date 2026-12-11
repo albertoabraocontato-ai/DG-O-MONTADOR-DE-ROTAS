@@ -12,6 +12,7 @@ import hmac
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
 from . import agent, config, db, memory, planner
@@ -118,42 +119,47 @@ async def importar(turno: str = Form(...), data: str | None = Form(None), texto:
         if tipo != "application/pdf" and not tipo.startswith("image/"):
             raise HTTPException(400, f"Tipo de arquivo não suportado: {f.filename}")
         recebidos.append((conteudo, tipo))
-    tem_imagem = any(t.startswith("image/") for _, t in recebidos)
-    bruto = texto or ""
-    for conteudo, tipo in recebidos:
-        if tipo == "application/pdf":
+    # Leitura (IA) e roteirização são lentas e bloqueantes: rodam fora do loop do servidor para o
+    # health check (/saude) continuar respondendo; senão o Render reinicia a instância no meio.
+    def _processar():
+        tem_imagem = any(t.startswith("image/") for _, t in recebidos)
+        bruto = texto or ""
+        for conteudo, tipo in recebidos:
+            if tipo == "application/pdf":
+                try:
+                    bruto = texto_do_pdf(conteudo) + "\n" + bruto
+                except Exception:
+                    pass
+        itens, metodo = [], "heuristico"
+        tem_pdf = any(t == "application/pdf" for _, t in recebidos)
+        # PDF de romaneio real (tabela com células em várias linhas) confunde o leitor simples:
+        # com IA configurada, o PDF vai direto para ela; o leitor simples fica só de reserva.
+        precisa_ia = usar_ia or tem_imagem or (tem_pdf and bool(config.provedor_ia()))
+        if not precisa_ia:
+            itens = interpretar_texto(bruto)
+            if not itens and recebidos:
+                precisa_ia = True  # PDF escaneado / layout que o leitor simples não entendeu
+        if precisa_ia:
+            if not config.provedor_ia():
+                raise HTTPException(400, "Para ler foto, print ou PDF escaneado é preciso uma chave de IA: "
+                                         "GEMINI_API_KEY (grátis) ou ANTHROPIC_API_KEY. Sem ela, cole o texto.")
             try:
-                bruto = texto_do_pdf(conteudo) + "\n" + bruto
-            except Exception:
-                pass
-    itens, metodo = [], "heuristico"
-    tem_pdf = any(t == "application/pdf" for _, t in recebidos)
-    # PDF de romaneio real (tabela com células em várias linhas) confunde o leitor simples:
-    # com IA configurada, o PDF vai direto para ela; o leitor simples fica só de reserva.
-    precisa_ia = usar_ia or tem_imagem or (tem_pdf and bool(config.provedor_ia()))
-    if not precisa_ia:
-        itens = interpretar_texto(bruto)
-        if not itens and recebidos:
-            precisa_ia = True  # PDF escaneado / layout que o leitor simples não entendeu
-    if precisa_ia:
-        if not config.provedor_ia():
-            raise HTTPException(400, "Para ler foto, print ou PDF escaneado é preciso uma chave de IA: "
-                                     "GEMINI_API_KEY (grátis) ou ANTHROPIC_API_KEY. Sem ela, cole o texto.")
-        try:
-            itens = agent.extrair_itens_com_ia(texto=texto, arquivos=recebidos)
-            metodo = "ia"
-        except Exception as e:
-            itens = [] if (usar_ia or tem_imagem) else interpretar_texto(bruto)
-            if not itens:
-                raise HTTPException(502, f"Não consegui ler com a IA: {e}")
-    if not itens:
-        raise HTTPException(400, "Nenhum item reconhecido. Confira o arquivo ou use 'Ler com IA'.")
-    plano = _ok(lambda: planner.novo_plano(turno, itens, data))
-    plano["metodo_leitura"] = metodo
-    db.salvar_plano(plano)
-    if roteirizar:  # fluxo de um clique: já devolve as rotas prontas (benchmark 1–3 motoristas)
-        plano = planner.roteirizar(plano)
-    return plano
+                itens = agent.extrair_itens_com_ia(texto=texto, arquivos=recebidos)
+                metodo = "ia"
+            except Exception as e:
+                itens = [] if (usar_ia or tem_imagem) else interpretar_texto(bruto)
+                if not itens:
+                    raise HTTPException(502, f"Não consegui ler com a IA: {e}")
+        if not itens:
+            raise HTTPException(400, "Nenhum item reconhecido. Confira o arquivo ou use 'Ler com IA'.")
+        plano = _ok(lambda: planner.novo_plano(turno, itens, data))
+        plano["metodo_leitura"] = metodo
+        db.salvar_plano(plano)
+        if roteirizar:  # fluxo de um clique: já devolve as rotas prontas (benchmark 1–3 motoristas)
+            plano = planner.roteirizar(plano)
+        return plano
+
+    return await run_in_threadpool(_processar)
 
 
 class NovoPlanoJSON(BaseModel):
