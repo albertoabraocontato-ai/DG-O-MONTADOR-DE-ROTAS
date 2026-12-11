@@ -1,0 +1,69 @@
+name: Rota automática
+
+# Horários em UTC (Brasília = UTC-3):
+#   15:40 UTC = 12h40 -> Rota da Tarde (de hoje)
+#   21:50 UTC = 18h50 -> Rota da Manhã (de amanhã)
+# O GitHub pode atrasar alguns minutos o disparo agendado.
+on:
+  schedule:
+    - cron: "40 15 * * *"
+    - cron: "50 21 * * *"
+  workflow_dispatch:
+    inputs:
+      tela:
+        description: "tarde ou manha"
+        required: true
+        default: tarde
+        type: choice
+        options: [tarde, manha]
+      data:
+        description: "Data AAAA-MM-DD (vazio = automático)"
+        required: false
+      sem_envio:
+        description: "Só testar a leitura, sem enviar"
+        type: boolean
+        default: false
+
+concurrency:
+  group: rota-automatica
+  cancel-in-progress: false
+
+jobs:
+  rota:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar
+        run: |
+          pip install -r automacao/requirements.txt
+          python -m playwright install --with-deps chromium
+      - name: Buscar, roteirizar e enviar
+        env:
+          MRT_USUARIO: ${{ secrets.MRT_USUARIO }}
+          MRT_SENHA: ${{ secrets.MRT_SENHA }}
+          DG_URL: ${{ vars.DG_URL }}
+          DG_CHAVE: ${{ secrets.DG_CHAVE }}
+          GMAIL_USUARIO: ${{ secrets.GMAIL_USUARIO }}
+          GMAIL_SENHA_APP: ${{ secrets.GMAIL_SENHA_APP }}
+          EMAIL_PARA: ${{ secrets.EMAIL_PARA }}
+          WHATSAPP_TELEFONE: ${{ secrets.WHATSAPP_TELEFONE }}
+          WHATSAPP_CALLMEBOT_KEY: ${{ secrets.WHATSAPP_CALLMEBOT_KEY }}
+          EVENTO: ${{ github.event_name }}
+          AGENDA: ${{ github.event.schedule }}
+          IN_TELA: ${{ inputs.tela }}
+          IN_DATA: ${{ inputs.data }}
+          IN_SEM_ENVIO: ${{ inputs.sem_envio }}
+        run: |
+          if [ "$EVENTO" = "schedule" ]; then
+            if [ "$AGENDA" = "40 15 * * *" ]; then TELA=tarde; else TELA=manha; fi
+            python automacao/rota_automatica.py "$TELA"
+          else
+            ARGS=("$IN_TELA")
+            [ -n "$IN_DATA" ] && ARGS+=(--data "$IN_DATA")
+            [ "$IN_SEM_ENVIO" = "true" ] && ARGS+=(--sem-envio)
+            python automacao/rota_automatica.py "${ARGS[@]}"
+          fi
