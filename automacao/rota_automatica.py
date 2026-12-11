@@ -74,9 +74,19 @@ def buscar_entregas(tela: str, data: dt.date) -> list[dict]:
         pag.fill("input[name=pswd]", env("MRT_SENHA"))
         pag.get_by_text("Acessar", exact=True).first.click()
         try:
-            pag.wait_for_url(re.compile(r"/menu/"), timeout=45000)
+            pag.wait_for_url(re.compile(r"/menu/"), timeout=30000)
         except Exception:
-            raise SystemExit("Login no sistema Fabbri falhou (usuário/senha errados ou tela mudou).")
+            # diagnóstico sem expor credenciais: caminho da página e mensagens de erro visíveis
+            caminho = urllib.parse.urlparse(pag.url).path
+            avisos = pag.evaluate("""() => [...document.querySelectorAll(
+                '.scFormErrorMessage, .scErrorMessage, #id_message_display, .scFormErrorTitle, [id*=erro], [class*=Error]')]
+                .map(e => e.innerText.trim()).filter(Boolean).slice(0, 5)""")
+            log(f"Depois do login a página ficou em {caminho}; avisos: {avisos or 'nenhum'}")
+            if "/menu/" not in caminho:
+                pag.goto(f"{MRT_BASE}/menu/menu.php")
+                if "sec_Login" in pag.url:
+                    raise SystemExit("Login no sistema Fabbri falhou (usuário/senha errados ou tela mudou).")
+                log("Menu acessível mesmo assim; seguindo.")
 
         log(f"Abrindo a tela {cfg['nome']} para {data:%d/%m/%Y}…")
         pag.goto(f"{MRT_BASE}/{app}/{app}.php")
