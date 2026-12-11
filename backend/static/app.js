@@ -331,7 +331,8 @@ function msgHtml(m) {
 }
 async function enviarChat(e) {
   e.preventDefault();
-  const txt = $("#inpChat").value.trim(); if (!txt || !estado.plano) return;
+  const txt = $("#inpChat").value.trim(); if (!txt) return;
+  if (!estado.plano) return toast("⚠️ Nenhum plano aberto neste turno. Importe o romaneio na aba Entrada (ou escolha em “Planos…”) e depois converse.", 6000);
   $("#inpChat").value = "";
   $("#mensagens").insertAdjacentHTML("beforeend", msgHtml({ papel: "user", texto: txt }) + `<div class="msg assistant" id="pensando">…</div>`);
   $("#mensagens").scrollTop = 1e9;
