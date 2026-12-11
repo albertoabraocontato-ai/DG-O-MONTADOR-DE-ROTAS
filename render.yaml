@@ -1,0 +1,26 @@
+# Blueprint do Render (plano gratuito). Render > New > Blueprint > escolha este repositório.
+services:
+  - type: web
+    name: dg-rotas
+    runtime: docker
+    plan: free
+    healthCheckPath: /saude
+    envVars:
+      - key: DATABASE_URL        # connection string do Neon (Postgres grátis) – guarda planos e memória
+        sync: false
+      - key: ACESSO_CHAVE        # código do link único da equipe (gerado automaticamente)
+        generateValue: true
+      - key: GEMINI_API_KEY      # IA grátis: leitura de foto/PDF, chat e memória automática
+        sync: false
+      - key: ANTHROPIC_API_KEY   # opcional: Claude no lugar do Gemini (pago por uso)
+        sync: false
+      - key: GOOGLE_MAPS_API_KEY # opcional: km/tempo e endereços pelo próprio Google
+        sync: false
+      - key: GEOCODER
+        value: nominatim
+      - key: ROUTING_PROVIDER
+        value: osrm
+      - key: ORIGEM_LAT
+        value: "-19.8376"
+      - key: ORIGEM_LNG
+        value: "-43.9604"

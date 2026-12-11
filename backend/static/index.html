@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<title>DG – Montador de Rota</title>
+<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="/static/styles.css">
+<link rel="icon" href="data:,">
+<link rel="manifest" href="/static/manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+</head>
+<body>
+<header class="topo">
+  <div class="marca">DG <span>Rotas</span></div>
+  <div class="turnos" id="turnos"></div>
+  <select id="seletorPlano" title="Planos salvos"></select>
+</header>
+
+<div class="resumo" id="resumoTopo" hidden></div>
+
+<main class="layout">
+  <!-- ENTRADA -->
+  <section class="painel" id="aba-entrada">
+    <div class="card">
+      <h2>Novo romaneio</h2>
+      <form id="formImportar">
+        <div class="linha">
+          <label>Turno<select name="turno" id="turnoImport"></select></label>
+          <label>Data<input type="date" name="data" id="dataImport"></label>
+        </div>
+        <label class="arquivo">PDF, foto ou print do romaneio (pode escolher vários)<input type="file" name="arquivos" accept="application/pdf,image/*" multiple></label>
+        <label>…ou cole a lista/tabela de pedidos
+          <textarea name="texto" rows="5" placeholder="1 Rua X, 123 - Bairro 08:00 às 12:00&#10;2 Av. Y 456 - Bairro  Obs: não pode adiantar 16:00-18:00"></textarea>
+        </label>
+        <label class="check"><input type="checkbox" name="usar_ia" id="usarIa"> Ler com IA (layouts difíceis; fotos e prints usam a IA automaticamente)</label>
+        <label class="check"><input type="checkbox" id="autoRotas" checked> Já gerar as rotas (um clique)</label>
+        <button class="btn primario" type="submit">🚚 Gerar rotas</button>
+      </form>
+    </div>
+
+    <div class="card" id="cardFiltros" hidden>
+      <h2>Filtros do turno</h2>
+      <div class="linha">
+        <label>Só até o item<input type="number" id="fAte" min="0" placeholder="ex.: 13"></label>
+        <label>Ignorar itens/faixas<input id="fIgnorar" placeholder="ex.: 18-22, 25"></label>
+      </div>
+      <label>Remover bairros (vírgula)<input id="fBairros" placeholder="ex.: Santo Agostinho"></label>
+      <label class="check"><input type="checkbox" id="fRetiradas" checked> Ignorar retiradas</label>
+      <div class="acoes">
+        <button class="btn" id="btnAplicarFiltros">Aplicar filtros</button>
+        <button class="btn leve" id="btnLimparFiltros">Limpar</button>
+        <button class="btn primario" id="btnRoteirizar1">Roteirizar →</button>
+      </div>
+    </div>
+
+    <div class="card" id="cardItens" hidden>
+      <h2>Itens <small id="contItens"></small></h2>
+      <div id="listaItens" class="itens"></div>
+    </div>
+  </section>
+
+  <!-- ROTAS -->
+  <section class="painel" id="aba-rotas">
+    <div class="card">
+      <div class="acoes">
+        <button class="btn primario" data-k="0">Testar opções (auto)</button>
+        <button class="btn" data-k="1">1 mot.</button>
+        <button class="btn" data-k="2">2 mot.</button>
+        <button class="btn" data-k="3">3 mot.</button>
+        <button class="btn leve" id="btnReotimizar" title="Mantém a divisão e reotimiza a ordem">Reotimizar ordem</button>
+      </div>
+      <div id="benchmark"></div>
+    </div>
+    <div id="rotas"></div>
+    <div class="card" id="cardPendentes" hidden>
+      <h3>Não alocados</h3><div id="pendentes"></div>
+    </div>
+    <div class="card">
+      <h3>Adicionar ponto</h3>
+      <form id="formAdicionar" class="linha wrap">
+        <input name="endereco" placeholder="Endereço completo" required class="cresce">
+        <input name="janela_inicio" placeholder="início HH:MM" size="7">
+        <input name="janela_fim" placeholder="fim HH:MM" size="7">
+        <label class="check"><input type="checkbox" name="nao_adiantar"> não adiantar</label>
+        <button class="btn">Adicionar</button>
+      </form>
+    </div>
+    <div class="card origem">
+      <h3>Origem deste plano</h3>
+      <div class="linha wrap">
+        <input id="inpOrigem" class="cresce">
+        <button class="btn leve" id="btnOrigem">Alterar</button>
+        <button class="btn leve" id="btnOrigemPadrao">Base padrão</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- MAPA -->
+  <section class="painel" id="aba-mapa">
+    <div id="mapa"></div>
+    <p class="dica">Arraste um pino para corrigir a localização (fica salvo para as próximas vezes).</p>
+  </section>
+
+  <!-- CHAT -->
+  <section class="painel" id="aba-chat">
+    <div class="chat">
+      <div id="mensagens" class="mensagens"></div>
+      <div class="sugestoes" id="sugestoes"></div>
+      <form id="formChat" class="entrada-chat">
+        <input id="inpChat" placeholder="Ex.: faz só até a 13 e divide por 2" autocomplete="off">
+        <button class="btn primario">Enviar</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- MEMÓRIA -->
+  <section class="painel" id="aba-memoria">
+    <div class="card">
+      <h2>O que a IA aprendeu</h2>
+      <p class="dica">Regras aplicadas automaticamente nas próximas roteirizações. Edite, pause ou apague.</p>
+      <div id="listaMemorias"></div>
+    </div>
+    <div class="card">
+      <h3>Ensinar manualmente</h3>
+      <form id="formMemoria">
+        <div class="linha">
+          <label>Tipo<select name="tipo" id="tipoMemoria"></select></label>
+          <label>Escopo<select name="escopo">
+            <option value="global">Todos os turnos</option>
+            <option value="turno:06:00">Turno 06:00</option>
+            <option value="turno:13:30">Turno 13:30</option>
+            <option value="turno:16:30">Turno 16:30</option>
+          </select></label>
+        </div>
+        <label>Descrição<input name="conteudo" required placeholder="ex.: Buritis sempre no eixo Oeste/Sul"></label>
+        <label>Dados (JSON)<input name="dados" placeholder='ex.: {"bairro":"Buritis","eixo":"Oeste/Sul"}'></label>
+        <button class="btn">Salvar memória</button>
+      </form>
+    </div>
+  </section>
+</main>
+
+<nav class="abas" id="abas">
+  <button data-aba="entrada" class="ativa">📥<span>Entrada</span></button>
+  <button data-aba="rotas">🚚<span>Rotas</span></button>
+  <button data-aba="mapa">🗺️<span>Mapa</span></button>
+  <button data-aba="chat">💬<span>Chat</span></button>
+  <button data-aba="memoria">🧠<span>Memória</span></button>
+</nav>
+
+<div id="toast" class="toast" hidden></div>
+<div id="carregando" class="carregando" hidden><div class="spinner"></div><span id="carregandoTxt">Calculando…</span></div>
+
+<script src="/static/vendor/leaflet/leaflet.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
