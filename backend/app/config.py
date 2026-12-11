@@ -21,6 +21,8 @@ CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5-5")
 # Gemini (Google AI Studio) – tem cota gratuita. Alias "flash-latest" acompanha o Flash mais novo.
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
+# usado só na leitura do romaneio quando o modelo principal está sobrecarregado
+GEMINI_MODEL_RESERVA = os.getenv("GEMINI_MODEL_RESERVA", "gemini-flash-lite-latest")
 # auto | claude | gemini  (auto = usa a chave que estiver preenchida; Claude tem prioridade)
 IA_PROVEDOR = os.getenv("IA_PROVEDOR", "auto").lower()
 

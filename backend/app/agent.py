@@ -210,6 +210,9 @@ def conversar(plano: dict, mensagem: str) -> dict:
                                         lambda nome, args: executar_ferramenta(plano, nome, args, acoes))
         except gemini.ErroGemini as e:
             resposta = str(e)
+            if acoes:  # as ferramentas já rodaram: o plano mudou mesmo sem a resposta final da IA
+                feito = ", ".join(sorted({a["tipo"] for a in acoes}))
+                resposta = f"Alterações aplicadas ({feito}); confira o plano ao lado. Obs.: {resposta}"
         except Exception:
             resposta = "Sem conexão com o Gemini. Usei o modo simples:\n" + conversar_offline(plano, mensagem, acoes)
         resposta = resposta or "Feito."

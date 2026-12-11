@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import json
+import time
 
 import httpx
 
@@ -20,11 +21,36 @@ class ErroGemini(Exception):
     pass
 
 
-def _chamar(corpo: dict) -> dict:
-    r = httpx.post(URL.format(modelo=config.GEMINI_MODEL), json=corpo,
-                   headers={"x-goog-api-key": config.GEMINI_API_KEY}, timeout=180)
+def _post(modelo: str, corpo: dict):
+    return httpx.post(URL.format(modelo=modelo), json=corpo,
+                      headers={"x-goog-api-key": config.GEMINI_API_KEY}, timeout=180)
+
+
+def _chamar(corpo: dict, permitir_reserva: bool = False) -> dict:
+    """Chama o Gemini. Em sobrecarga (503/500) ou limite por minuto (429) tenta de novo com espera; numa
+    chamada única (leitura do romaneio) ainda pode cair para um modelo reserva mais leve."""
+    modelos = [config.GEMINI_MODEL]
+    if permitir_reserva and config.GEMINI_MODEL_RESERVA and config.GEMINI_MODEL_RESERVA != config.GEMINI_MODEL:
+        modelos.append(config.GEMINI_MODEL_RESERVA)
+    r = None
+    for modelo in modelos:
+        for espera in (0, 3, 8):
+            if espera:
+                time.sleep(espera)
+            try:
+                r = _post(modelo, corpo)
+            except httpx.TimeoutException:
+                continue
+            if r.status_code not in (429, 500, 503):
+                break
+        if r is not None and r.status_code not in (429, 500, 503):
+            break
+    if r is None:
+        raise ErroGemini("O Gemini não respondeu a tempo. Tente de novo em instantes.")
     if r.status_code == 429:
         raise ErroGemini("Cota gratuita do Gemini atingida no momento. Espere um minuto e tente de novo.")
+    if r.status_code in (500, 503):
+        raise ErroGemini("O Gemini está sobrecarregado agora (erro do Google). Tente de novo em instantes.")
     if r.status_code in (400, 403) and "API key" in r.text:
         raise ErroGemini("Chave do Gemini inválida. Confira GEMINI_API_KEY.")
     if r.status_code >= 400:
@@ -141,7 +167,8 @@ def extrair_itens(arquivos, texto, instrucao) -> list[dict]:
         partes.append({"text": f"<romaneio>\n{texto}\n</romaneio>"})
     partes.append({"text": instrucao})
     resp = _chamar({"contents": [{"role": "user", "parts": partes}],
-                    "generationConfig": {"responseMimeType": "application/json", "responseSchema": ESQUEMA_ITENS}})
+                    "generationConfig": {"responseMimeType": "application/json", "responseSchema": ESQUEMA_ITENS}},
+                   permitir_reserva=True)
     conteudo = _partes_resposta(resp)
     txt = "".join(p.get("text", "") for p in conteudo.get("parts", []) if not p.get("thought"))
     try:
