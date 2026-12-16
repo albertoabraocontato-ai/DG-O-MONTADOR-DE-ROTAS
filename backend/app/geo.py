@@ -203,9 +203,13 @@ def matriz(pontos):
         else:
             fonte = "haversine"
             d, t = _matriz_haversine(pontos)
-    except Exception:  # rede fora / limite: estima para não travar a operação
-        fonte = "haversine"
-        d, t = _matriz_haversine(pontos)
+    except Exception:  # cota do Google esgotada / rede fora: tenta OSRM e, por último, estima
+        try:
+            fonte = "osrm"
+            d, t = _matriz_osrm(pontos)
+        except Exception:
+            fonte = "haversine"
+            d, t = _matriz_haversine(pontos)
     # OSRM pode devolver None para pares sem rota
     hd, ht = None, None
     for i in range(len(pontos)):
