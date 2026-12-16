@@ -336,6 +336,9 @@ def main():
             log(f"Teste: {len(itens)} com endereço, {len(sem_endereco)} sem endereço. Nada enviado.")
             return
         plano = roteirizar(a.tela, data, itens)
+        em_rota = sum(len(r["paradas"]) for r in plano.get("rotas", []))
+        log(f"Roteirizado: {em_rota} entrega(s) em {len(plano.get('rotas', []))} motorista(s), "
+            f"{len(itens) - em_rota + len(sem_endereco)} para conferir; matriz: {plano.get('fonte_matriz')}.")
         texto = montar_mensagem(a.tela, data, plano, sem_endereco)
     if a.sem_envio:
         return
