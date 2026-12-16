@@ -81,6 +81,14 @@ def aplicar_memorias(plano):
             if trecho and trecho in k:
                 it["nao_adiantar"] = True
                 usados[mid] = {"id": mid}
+        it.pop("tolerancia_adiantar_min", None)
+        kb = k + " " + chave(it.get("bairro", ""))
+        # a mais específica (com trecho) vence a geral
+        for trecho, minutos, mid in sorted(regras.get("tolerancias", []), key=lambda x: 0 if x[0] else 1):
+            if not trecho or trecho in kb:
+                it["tolerancia_adiantar_min"] = minutos
+                usados[mid] = {"id": mid}
+                break
         eixo = regras["eixos"].get(chave(it.get("bairro", "")))
         if eixo:
             it["eixo"] = eixo
@@ -172,6 +180,15 @@ def _ativos_geocodificados(plano):
     return [it for it in plano["itens"] if it.get("ativo", True) and it.get("lat") is not None]
 
 
+def _inicio_efetivo(it):
+    """Início da janela para o motor: com tolerância memorizada, o motorista só espera até N min antes."""
+    ji = optimizer.hhmm_para_min(it.get("janela_inicio"))
+    tol = it.get("tolerancia_adiantar_min")
+    if ji is not None and tol:
+        ji -= float(tol)
+    return ji
+
+
 def _problema(plano, itens):
     o = plano["origem"]
     pontos = [(o["lat"], o["lng"])] + [(it["lat"], it["lng"]) for it in itens]
@@ -180,7 +197,7 @@ def _problema(plano, itens):
     serv = par.get("tempo_servico_min", config.TEMPO_SERVICO_MIN)
     p = optimizer.Problema(
         pontos=pontos, dist=dist, dur=dur,
-        janela_ini=[None] + [optimizer.hhmm_para_min(it.get("janela_inicio")) for it in itens],
+        janela_ini=[None] + [_inicio_efetivo(it) for it in itens],
         janela_fim=[None] + [optimizer.hhmm_para_min(it.get("janela_fim")) for it in itens],
         nao_adiantar=[False] + [bool(it.get("nao_adiantar")) and par.get("nao_adiantar_aguardar", True)
                                 for it in itens],

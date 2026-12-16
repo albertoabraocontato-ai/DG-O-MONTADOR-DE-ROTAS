@@ -18,6 +18,8 @@ Tipos estruturados aplicados automaticamente pelo motor:
   correcao_endereco      {"de": "R Pe Eustaquio 1200", "para": "Rua Padre Eustáquio, 1200 - Carlos Prates"}
   nao_adiantar_endereco  {"trecho": "Rua X, 100"}  -> sempre marcar como não pode adiantar
   nao_adiantar_apos      {"hora": "16:00"}  -> janela que começa nesse horário ou depois: não pode adiantar
+  tolerancia_adiantar    {"min": 20, "trecho": "Heliópolis"} -> item "não pode adiantar" pode ser entregue até
+                         N min antes do início da janela (sem trecho: vale para todos)
 Tipo livre (só contexto para a IA):
   preferencia            {}  ("prefiro que o motorista 1 pegue a Pampulha")
 """
@@ -32,7 +34,7 @@ from .parsing import chave
 TIPOS_ESTRUTURADOS = {
     "ignorar_bairro", "ignorar_retiradas", "eixo_bairro", "motoristas_padrao", "max_minutos_rota",
     "tempo_servico_min", "nao_adiantar_aguardar", "janela_inicio_rigida", "retorno_base",
-    "correcao_endereco", "nao_adiantar_endereco", "nao_adiantar_apos",
+    "correcao_endereco", "nao_adiantar_endereco", "nao_adiantar_apos", "tolerancia_adiantar",
 }
 TIPOS = sorted(TIPOS_ESTRUTURADOS | {"preferencia"})
 
@@ -86,7 +88,8 @@ def _achar_equivalente(tipo, escopo, dados, conteudo):
             return m
         if tipo == "correcao_endereco" and chave(m["dados"].get("de", "")) == chave(dados.get("de", "")):
             return m
-        if tipo == "nao_adiantar_endereco" and chave(m["dados"].get("trecho", "")) == chave(dados.get("trecho", "")):
+        if tipo in ("nao_adiantar_endereco", "tolerancia_adiantar") and \
+                chave(m["dados"].get("trecho", "")) == chave(dados.get("trecho", "")):
             return m
         if tipo == "preferencia" and chave(m["conteudo"]) == chave(conteudo):
             return m
@@ -137,7 +140,7 @@ def regras_para_motor(turno: str | None):
     regras = {"ignorar_bairros": [], "eixos": {}, "motoristas": None, "max_minutos_rota": None,
               "tempo_servico_min": None, "ignorar_retiradas": None, "nao_adiantar_aguardar": None,
               "janela_inicio_rigida": None, "retorno_base": None, "correcoes": [], "nao_adiantar_trechos": [],
-              "nao_adiantar_apos": None}
+              "nao_adiantar_apos": None, "tolerancias": []}
     usados = {}
     escalar = {"motoristas_padrao": ("motoristas", "n"), "max_minutos_rota": ("max_minutos_rota", "min"),
                "tempo_servico_min": ("tempo_servico_min", "min"), "ignorar_retiradas": ("ignorar_retiradas", "valor"),
@@ -160,6 +163,11 @@ def regras_para_motor(turno: str | None):
             regras["correcoes"].append((chave(d["de"]), d["para"], m["id"]))
         elif t == "nao_adiantar_endereco" and d.get("trecho"):
             regras["nao_adiantar_trechos"].append((chave(d["trecho"]), m["id"]))
+        elif t == "tolerancia_adiantar" and d.get("min") is not None:
+            try:
+                regras["tolerancias"].append((chave(d.get("trecho") or ""), float(d["min"]), m["id"]))
+            except (TypeError, ValueError):
+                pass
         elif t == "nao_adiantar_apos" and d.get("hora") and regras["nao_adiantar_apos"] is None:
             import re
             mh = re.match(r"\s*(\d{1,2})\s*(?:[:h]\s*(\d{2}))?", str(d["hora"]))

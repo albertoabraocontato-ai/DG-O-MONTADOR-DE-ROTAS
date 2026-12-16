@@ -90,3 +90,38 @@ def test_esquema_gemini_sem_objeto_vazio():
     lembrar = next(d for d in decl if d["name"] == "lembrar")
     assert lembrar["parameters"]["properties"]["dados"]["type"] == "string"
     assert next(d for d in decl if d["name"] == "ver_plano").get("parameters") is None
+
+
+def test_sobrecarga_passa_para_modelo_reserva(monkeypatch):
+    _setup(monkeypatch)
+    monkeypatch.setattr(gemini.time, "sleep", lambda s: None)
+    monkeypatch.setattr(config, "GEMINI_MODEL", "principal")
+    monkeypatch.setattr(config, "GEMINI_MODEL_RESERVA", "inexistente,reserva")
+    chamados = []
+
+    def post(url, json=None, headers=None, timeout=None):
+        modelo = url.split("/models/")[1].split(":")[0]
+        chamados.append(modelo)
+        if modelo == "principal":
+            return Resp({"error": "overloaded"}, 503)
+        if modelo == "inexistente":
+            return Resp({"error": "not found"}, 404)
+        return Resp({"candidates": [{"content": {"role": "model", "parts": [{"text": "ok"}]}}]})
+    monkeypatch.setattr(gemini.httpx, "post", post)
+    assert gemini.conversar("sys", [], [], "oi", lambda n, a: "") == "ok"
+    assert chamados.count("principal") == 4 and chamados[-1] == "reserva"
+
+
+def test_tolerancia_adiantar_por_trecho(monkeypatch):
+    _setup(monkeypatch)
+    from app import planner
+    memory.salvar("tolerancia_adiantar", "Heliópolis: a partir das 16h, pode entregar 15h40", {"min": 20, "trecho": "Heliópolis"})
+    plano = {"turno": "13:30", "filtros": {"ignorar_bairros": [], "ignorar_retiradas": False},
+             "itens": [{"endereco": "Rua A, 1 - Heliópolis", "bairro": "Heliópolis", "janela_inicio": "16:00",
+                        "nao_adiantar": True},
+                       {"endereco": "Rua B, 2 - Centro", "bairro": "Centro", "janela_inicio": "16:00",
+                        "nao_adiantar": True}]}
+    monkeypatch.setattr(planner, "aplicar_filtros", lambda itens, **f: None)
+    planner.aplicar_memorias(plano)
+    assert planner._inicio_efetivo(plano["itens"][0]) == 15 * 60 + 40
+    assert planner._inicio_efetivo(plano["itens"][1]) == 16 * 60

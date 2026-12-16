@@ -26,36 +26,58 @@ def _post(modelo: str, corpo: dict):
                       headers={"x-goog-api-key": config.GEMINI_API_KEY}, timeout=180)
 
 
-def _chamar(corpo: dict, permitir_reserva: bool = False) -> dict:
-    """Chama o Gemini. Em sobrecarga (503/500) ou limite por minuto (429) tenta de novo com espera; numa
-    chamada única (leitura do romaneio) ainda pode cair para um modelo reserva mais leve."""
-    modelos = [config.GEMINI_MODEL]
-    if permitir_reserva and config.GEMINI_MODEL_RESERVA and config.GEMINI_MODEL_RESERVA != config.GEMINI_MODEL:
-        modelos.append(config.GEMINI_MODEL_RESERVA)
+SOBRECARGA = (429, 500, 503, 504)
+
+
+def _modelos() -> list[str]:
+    """Modelo principal e reservas (GEMINI_MODEL_RESERVA aceita vários, separados por vírgula)."""
+    lista = [config.GEMINI_MODEL] + [m.strip() for m in (config.GEMINI_MODEL_RESERVA or "").split(",")]
+    vistos = []
+    for m in lista:
+        if m and m not in vistos:
+            vistos.append(m)
+    return vistos
+
+
+def _tentar(modelo: str, corpo: dict, esperas=(0, 2, 5, 10)):
+    """Tenta um modelo algumas vezes com espera crescente. Devolve a última resposta (ou None)."""
     r = None
-    for modelo in modelos:
-        for espera in (0, 3, 8):
-            if espera:
-                time.sleep(espera)
-            try:
-                r = _post(modelo, corpo)
-            except httpx.TimeoutException:
-                continue
-            if r.status_code not in (429, 500, 503):
-                break
-        if r is not None and r.status_code not in (429, 500, 503):
-            break
+    for espera in esperas:
+        if espera:
+            time.sleep(espera)
+        try:
+            r = _post(modelo, corpo)
+        except httpx.HTTPError:
+            continue
+        if r.status_code not in SOBRECARGA:
+            return r
+    return r
+
+
+def _erro(r):
     if r is None:
         raise ErroGemini("O Gemini não respondeu a tempo. Tente de novo em instantes.")
     if r.status_code == 429:
         raise ErroGemini("Cota gratuita do Gemini atingida no momento. Espere um minuto e tente de novo.")
-    if r.status_code in (500, 503):
-        raise ErroGemini("O Gemini está sobrecarregado agora (erro do Google). Tente de novo em instantes.")
+    if r.status_code in SOBRECARGA:
+        raise ErroGemini("O Gemini está sobrecarregado agora (erro do Google), mesmo depois de tentar os modelos "
+                         "reserva. Tente de novo em instantes.")
     if r.status_code in (400, 403) and "API key" in r.text:
         raise ErroGemini("Chave do Gemini inválida. Confira GEMINI_API_KEY.")
-    if r.status_code >= 400:
-        raise ErroGemini(f"Erro do Gemini ({r.status_code}): {r.text[:300]}")
-    return r.json()
+    raise ErroGemini(f"Erro do Gemini ({r.status_code}): {r.text[:300]}")
+
+
+def _chamar(corpo: dict, modelos: list[str] | None = None) -> tuple[dict, str]:
+    """Chama o Gemini. Em sobrecarga (5xx) ou limite por minuto (429) tenta de novo com espera e, se continuar,
+    passa para o próximo modelo da lista (modelo inexistente, 404, também pula). Devolve (resposta, modelo)."""
+    r = None
+    for modelo in (modelos or _modelos()):
+        r = _tentar(modelo, corpo)
+        if r is not None and r.status_code < 400:
+            return r.json(), modelo
+        if r is not None and r.status_code not in SOBRECARGA + (404,):
+            break
+    _erro(r)
 
 
 def _partes_resposta(resp: dict):
@@ -108,6 +130,13 @@ def _normalizar_args(nome, args):
 
 # ------------------------------------------------------------------ chat
 
+def _trocar_assinaturas(contents: list) -> None:
+    for c in contents:
+        for p in c.get("parts") or []:
+            if "thoughtSignature" in p:
+                p["thoughtSignature"] = "skip_thought_signature_validator"
+
+
 def conversar(system: str, tools_claude: list, historico: list, mensagem: str, executar) -> str:
     """Laço de ferramentas do Gemini. executar(nome, args) -> str."""
     contents = []
@@ -118,8 +147,15 @@ def conversar(system: str, tools_claude: list, historico: list, mensagem: str, e
         contents.pop(0)
     contents.append({"role": "user", "parts": [{"text": mensagem}]})
     tools = ferramentas(tools_claude)
+    modelos = _modelos()
     for _ in range(12):
-        resp = _chamar({"systemInstruction": {"parts": [{"text": system}]}, "contents": contents, "tools": tools})
+        resp, usado = _chamar({"systemInstruction": {"parts": [{"text": system}]}, "contents": contents,
+                               "tools": tools}, modelos)
+        if usado != modelos[0]:
+            # trocou de modelo no meio da conversa: as assinaturas de raciocínio do modelo anterior não valem
+            # para o novo, então usa o valor que o Google documenta para pular essa validação
+            _trocar_assinaturas(contents)
+            modelos = modelos[modelos.index(usado):]
         conteudo = _partes_resposta(resp)
         partes = conteudo.get("parts") or []
         chamadas = [p["functionCall"] for p in partes if "functionCall" in p]
@@ -166,9 +202,9 @@ def extrair_itens(arquivos, texto, instrucao) -> list[dict]:
     if texto:
         partes.append({"text": f"<romaneio>\n{texto}\n</romaneio>"})
     partes.append({"text": instrucao})
-    resp = _chamar({"contents": [{"role": "user", "parts": partes}],
-                    "generationConfig": {"responseMimeType": "application/json", "responseSchema": ESQUEMA_ITENS}},
-                   permitir_reserva=True)
+    resp, _ = _chamar({"contents": [{"role": "user", "parts": partes}],
+                       "generationConfig": {"responseMimeType": "application/json",
+                                            "responseSchema": ESQUEMA_ITENS}})
     conteudo = _partes_resposta(resp)
     txt = "".join(p.get("text", "") for p in conteudo.get("parts", []) if not p.get("thought"))
     try:

@@ -96,7 +96,8 @@ TOOLS = [
      "max_minutos_rota{min}; tempo_servico_min{min}; nao_adiantar_aguardar{valor}; janela_inicio_rigida{valor}; "
      "retorno_base{valor}; correcao_endereco{de,para}; nao_adiantar_endereco{trecho}; "
      "nao_adiantar_apos{hora} (ex.: {\"hora\": \"16:00\"}: janelas que começam nesse horário ou depois não "
-     "podem adiantar); preferencia{} (texto livre, NÃO é aplicada pelo motor: prefira um tipo estruturado).",
+     "podem adiantar); tolerancia_adiantar{min,trecho} (ex.: {\"min\": 20, \"trecho\": \"Heliópolis\"}: "
+     "item que não pode adiantar pode ser entregue até N min antes do início; sem trecho vale para todos); preferencia{} (texto livre, NÃO é aplicada pelo motor: prefira um tipo estruturado).",
      "input_schema": {"type": "object", "properties": {
          "tipo": {"type": "string", "enum": memory.TIPOS},
          "conteudo": {"type": "string", "description": "Frase clara do que foi aprendido"},
