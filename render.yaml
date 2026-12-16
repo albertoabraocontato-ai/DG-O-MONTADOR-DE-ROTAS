@@ -17,9 +17,9 @@ services:
       - key: GOOGLE_MAPS_API_KEY # opcional: km/tempo e endereços pelo próprio Google
         sync: false
       - key: GEOCODER
-        value: nominatim
+        value: auto
       - key: ROUTING_PROVIDER
-        value: osrm
+        value: auto
       - key: ORIGEM_LAT
         value: "-19.8376"
       - key: ORIGEM_LNG

@@ -60,6 +60,10 @@ CREATE TABLE IF NOT EXISTS geocache (
     endereco_formatado TEXT,
     atualizado_em REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS uso_api (
+    chave TEXT PRIMARY KEY,         -- ex.: google_matriz:2026-12 (contador mensal para ficar na cota grátis)
+    total INTEGER NOT NULL DEFAULT 0
+);
 """
 
 
@@ -143,7 +147,7 @@ def reset_for_tests(path: str):
     _conn = None
     c = conn()
     if isinstance(c, _PgConn):
-        c.execute("TRUNCATE planos, memorias, chat_mensagens, geocache")
+        c.execute("TRUNCATE planos, memorias, chat_mensagens, geocache, uso_api")
 
 
 @contextmanager
@@ -224,3 +228,15 @@ def geocache_put(chave, lat, lng, fonte, precisao=None, endereco_formatado=None)
             "atualizado_em=excluded.atualizado_em",
             (chave, lat, lng, fonte, precisao, endereco_formatado, time.time()),
         )
+
+
+# ---------------- uso de APIs pagas (cota grátis mensal) ----------------
+def uso_get(chave) -> int:
+    r = conn().execute("SELECT total FROM uso_api WHERE chave=?", (chave,)).fetchone()
+    return int(r["total"] if isinstance(r, dict) or hasattr(r, "keys") else r[0]) if r else 0
+
+
+def uso_add(chave, n: int):
+    with tx() as c:
+        c.execute("INSERT INTO uso_api(chave,total) VALUES(?,?) "
+                  "ON CONFLICT(chave) DO UPDATE SET total=uso_api.total+excluded.total", (chave, int(n)))

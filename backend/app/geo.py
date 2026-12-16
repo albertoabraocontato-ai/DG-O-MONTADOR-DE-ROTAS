@@ -30,8 +30,10 @@ def geocodificar(endereco: str, forcar=False):
             return c
     res = None
     # Google primeiro quando há chave (GEOCODER=google ou só GOOGLE_MAPS_API_KEY); Nominatim é a reserva.
-    if config.GOOGLE_MAPS_API_KEY and config.GEOCODER in ("auto", "google"):
+    if config.GOOGLE_MAPS_API_KEY and config.GEOCODER in ("auto", "google") \
+            and db.uso_get(_mes("google_geo")) < config.GOOGLE_GEO_LIMITE_MES:
         try:
+            db.uso_add(_mes("google_geo"), 1)
             res = _geo_google(endereco)
         except httpx.HTTPError:
             res = None
@@ -46,6 +48,15 @@ def geocodificar(endereco: str, forcar=False):
     if res:
         db.geocache_put(k, res["lat"], res["lng"], res["fonte"], res.get("precisao"), res.get("endereco_formatado"))
     return res
+
+
+def _mes(prefixo: str) -> str:
+    return f"{prefixo}:{time.strftime('%Y-%m')}"
+
+
+def _pode_google_matriz(n: int) -> bool:
+    return bool(config.GOOGLE_MAPS_API_KEY) and config.ROUTING_PROVIDER in ("auto", "google") \
+        and db.uso_get(_mes("google_matriz")) + n * n <= config.GOOGLE_MATRIZ_LIMITE_MES
 
 
 def _variantes(endereco: str):
@@ -196,9 +207,12 @@ def matriz(pontos):
         return _cache_matriz[k]
     fonte = config.ROUTING_PROVIDER
     try:
-        if fonte == "google" and config.GOOGLE_MAPS_API_KEY:
+        if _pode_google_matriz(len(pontos)):
+            fonte = "google"
+            db.uso_add(_mes("google_matriz"), len(pontos) ** 2)
             d, t = _matriz_google(pontos)
-        elif fonte == "osrm":
+        elif fonte in ("osrm", "auto", "google"):
+            fonte = "osrm"
             d, t = _matriz_osrm(pontos)
         else:
             fonte = "haversine"

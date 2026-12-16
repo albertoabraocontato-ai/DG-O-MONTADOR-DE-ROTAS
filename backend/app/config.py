@@ -40,10 +40,13 @@ def provedor_ia():
             return "gemini"
     return None
 
-ROUTING_PROVIDER = os.getenv("ROUTING_PROVIDER", "osrm").lower()
+ROUTING_PROVIDER = os.getenv("ROUTING_PROVIDER", "auto").lower()  # auto = Google (se houver chave e cota), senão OSRM
 OSRM_URL = os.getenv("OSRM_URL", "https://router.project-osrm.org").rstrip("/")
 GEOCODER = os.getenv("GEOCODER", "auto").lower()  # auto = Google se houver chave, senão Nominatim
 GOOGLE_MAPS_API_KEY = os.getenv("GOOGLE_MAPS_API_KEY", "")
+# Limites mensais para ficar dentro da cota grátis do Google (10.000 por SKU/mês). Passou disso: usa o grátis.
+GOOGLE_GEO_LIMITE_MES = int(os.getenv("GOOGLE_GEO_LIMITE_MES", "9000"))
+GOOGLE_MATRIZ_LIMITE_MES = int(os.getenv("GOOGLE_MATRIZ_LIMITE_MES", "9000"))
 
 ORIGEM_ENDERECO = os.getenv(
     "ORIGEM_ENDERECO", "Rua Manoel Lopes Coelho, 174 - Itapoã, Belo Horizonte - MG"
