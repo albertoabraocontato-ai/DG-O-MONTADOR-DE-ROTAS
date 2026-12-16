@@ -32,7 +32,7 @@ Abra **http://localhost:8000**. No celular (mesma rede Wi-Fi): `http://IP-DO-COM
 | `GEMINI_API_KEY` | IA **grátis** (aistudio.google.com → Get API key): lê foto/PDF, chat e memória automática |
 | `ANTHROPIC_API_KEY` | alternativa paga: Claude (`CLAUDE_MODEL`, padrão `claude-opus-5-5`). Se as duas estiverem preenchidas, usa o Claude (mude com `IA_PROVEDOR=gemini`) |
 | `ROUTING_PROVIDER` | `osrm` (padrão, grátis), `google` (usa `GOOGLE_MAPS_API_KEY`, considera trânsito) ou `haversine` (offline, estimado) |
-| `GEOCODER` | `nominatim` (grátis, 1 endereço/s) ou `google` (mais preciso, recomendado) |
+| `GEOCODER` | `auto` (padrão: Google se houver `GOOGLE_MAPS_API_KEY`, senão Nominatim), `google` ou `nominatim` |
 | `GOOGLE_MAPS_API_KEY` | ative *Geocoding API* e *Routes API* no Google Cloud |
 | `DATABASE_URL` | Postgres (Neon grátis) para hospedar na internet sem perder a memória. Vazio = SQLite local |
 | `ACESSO_CHAVE` | código do link único da equipe (`/?chave=...`). Vazio = sem restrição |

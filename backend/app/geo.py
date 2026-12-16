@@ -29,16 +29,44 @@ def geocodificar(endereco: str, forcar=False):
         if c:
             return c
     res = None
-    try:
-        if config.GEOCODER == "google" and config.GOOGLE_MAPS_API_KEY:
+    # Google primeiro quando há chave (GEOCODER=google ou só GOOGLE_MAPS_API_KEY); Nominatim é a reserva.
+    if config.GOOGLE_MAPS_API_KEY and config.GEOCODER in ("auto", "google"):
+        try:
             res = _geo_google(endereco)
-        else:
-            res = _geo_nominatim(endereco)
-    except httpx.HTTPError:
-        res = None
+        except httpx.HTTPError:
+            res = None
+    if not res:
+        for variante in _variantes(endereco):
+            try:
+                res = _geo_nominatim(variante)
+            except httpx.HTTPError:
+                res = None
+            if res:
+                break
     if res:
         db.geocache_put(k, res["lat"], res["lng"], res["fonte"], res.get("precisao"), res.get("endereco_formatado"))
     return res
+
+
+def _variantes(endereco: str):
+    """Variações para o Nominatim, que se perde com bairro grudado no número ("580 Lourdes")."""
+    import re
+    vs = [endereco]
+    partes = [p.strip() for p in endereco.split(",") if p.strip()]
+    if len(partes) >= 2:
+        rua = partes[0]
+        m = re.match(r"(\d{1,5})\s*(.*)", partes[1])
+        if m:
+            numero, resto = m.group(1), m.group(2).strip(" -–")
+            vs.append(f"{rua}, {numero}, Belo Horizonte, MG")
+            if resto:
+                vs.append(f"{rua}, {numero}, {resto}, Belo Horizonte, MG")
+            vs.append(f"{rua}, Belo Horizonte, MG")
+    out = []
+    for v in vs:
+        if v not in out:
+            out.append(v)
+    return out
 
 
 def corrigir_coordenada(endereco: str, lat: float, lng: float):

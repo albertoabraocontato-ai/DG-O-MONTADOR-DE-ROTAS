@@ -42,7 +42,7 @@ def provedor_ia():
 
 ROUTING_PROVIDER = os.getenv("ROUTING_PROVIDER", "osrm").lower()
 OSRM_URL = os.getenv("OSRM_URL", "https://router.project-osrm.org").rstrip("/")
-GEOCODER = os.getenv("GEOCODER", "nominatim").lower()
+GEOCODER = os.getenv("GEOCODER", "auto").lower()  # auto = Google se houver chave, senão Nominatim
 GOOGLE_MAPS_API_KEY = os.getenv("GOOGLE_MAPS_API_KEY", "")
 
 ORIGEM_ENDERECO = os.getenv(
