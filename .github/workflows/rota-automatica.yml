@@ -61,7 +61,13 @@ jobs:
           IN_SEM_ENVIO: ${{ inputs.sem_envio }}
         run: |
           if [ "$EVENTO" = "schedule" ]; then
-            if [ "$AGENDA" = "30 15 * * *" ]; then TELA=tarde; else TELA=manha; fi
+            if [ "$AGENDA" = "30 15 * * *" ]; then TELA=tarde; ALVO=1230; else TELA=manha; ALVO=1840; fi
+            # O agendador do GitHub às vezes atrasa horas: fora de uma janela de 40 min, não envia nada.
+            AGORA=$(TZ=America/Sao_Paulo date +%H%M)
+            DIF=$(( (10#$AGORA/100*60 + 10#$AGORA%100) - (10#$ALVO/100*60 + 10#$ALVO%100) ))
+            if [ $DIF -lt -5 ] || [ $DIF -gt 40 ]; then
+              echo "Disparo agendado chegou atrasado (agora $AGORA, alvo $ALVO). Nada enviado."; exit 0
+            fi
             python automacao/rota_automatica.py "$TELA"
           else
             ARGS=("$IN_TELA")
