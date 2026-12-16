@@ -283,7 +283,15 @@ def enviar_telegram(texto):
     chats = [c.strip() for c in (env("TELEGRAM_CHAT_ID", False) or "").split(",") if c.strip()]
     with httpx.Client(timeout=60) as c:
         if not chats:
-            upd = c.get(f"{api}/getUpdates").json().get("result", [])
+            resp = c.get(f"{api}/getUpdates", params={"allowed_updates": '["message","my_chat_member","channel_post"]'}).json()
+            if not resp.get("ok"):
+                log(f"Telegram getUpdates: {resp.get('description')}")
+                if "webhook" in str(resp.get("description", "")).lower():
+                    c.get(f"{api}/deleteWebhook")
+                    resp = c.get(f"{api}/getUpdates").json()
+            upd = resp.get("result", [])
+            tipos = sorted({((u.get("message") or u.get("my_chat_member") or u.get("channel_post") or {}).get("chat") or {}).get("type", "?") for u in upd})
+            log(f"Telegram: {len(upd)} atualização(ões) recebida(s), tipos de conversa: {tipos or 'nenhum'}")
             achados = {}
             for u in upd:
                 for k in ("message", "my_chat_member", "channel_post"):
