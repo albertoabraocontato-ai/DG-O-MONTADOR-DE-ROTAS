@@ -139,6 +139,7 @@ def executar_ferramenta(plano, nome, args, acoes):
         acoes.append({"tipo": "reativar", "detalhe": a})
         return json.dumps(r, ensure_ascii=False)
     if nome == "roteirizar":
+        planner.aplicar_memorias(plano)
         planner.roteirizar(plano, a.get("motoristas") or None)
         acoes.append({"tipo": "roteirizar", "detalhe": a})
         return json.dumps(_resumo_benchmark(plano), ensure_ascii=False)

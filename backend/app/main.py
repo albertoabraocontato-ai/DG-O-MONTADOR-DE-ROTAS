@@ -235,7 +235,10 @@ class Roteirizar(BaseModel):
 
 @app.post("/api/planos/{pid}/roteirizar")
 def roteirizar(pid: str, body: Roteirizar):
-    return _ok(lambda: planner.roteirizar(_plano(pid), body.motoristas or None))
+    def fazer():
+        plano = planner.aplicar_memorias(_plano(pid))  # memórias criadas depois do plano também valem
+        return planner.roteirizar(plano, body.motoristas or None)
+    return _ok(fazer)
 
 
 @app.post("/api/planos/{pid}/opcao/{opcao_id}")
