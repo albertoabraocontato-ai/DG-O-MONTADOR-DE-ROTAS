@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import datetime as dt
 
-from . import config, db, geo, memory, optimizer
+from . import config, db, geo, memory, optimizer, resumo
 from .parsing import aplicar_filtros, chave, preparar_item
 
 CORES = optimizer.CORES
@@ -158,6 +158,7 @@ def geocodificar_itens(plano):
         if g:
             it["lat"], it["lng"] = g["lat"], g["lng"]
             it["geo_fonte"], it["geo_precisao"] = g["fonte"], g.get("precisao")
+            it["endereco_formatado"] = g.get("endereco_formatado")
         else:
             falhas.append(it["id"])
     plano["avisos"] = [a for a in plano["avisos"] if not a.startswith("Sem coordenadas")]
@@ -302,6 +303,7 @@ def recalcular(plano):
         r["etas"] = {x: e for x, e in zip(r["paradas"], av["etas"])}
         paradas = [por_id[x] for x in r["paradas"]]
         r["links"] = geo.links_google_maps(o, paradas, o if p.retorno_base else None)
+        r["resumo"] = resumo.resumo_rota(por_id, r["paradas"])  # "Bairro 14h às 16h", uma por parada
     # itens ativos e geocodificados que não estão em nenhuma rota
     em_rota = {x for r in plano["rotas"] for x in r["paradas"]}
     plano["pendentes"] = [it["id"] for it in itens if it["id"] not in em_rota]

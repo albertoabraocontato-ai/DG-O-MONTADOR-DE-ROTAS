@@ -177,6 +177,14 @@ def montar_mensagem(tela, data, plano, sem_endereco):
     b = plano.get("benchmark") or {}
     if b.get("explicacao"):
         txt.append(b["explicacao"])
+    # visão rápida: bairro + horário, um embaixo do outro
+    for r in plano.get("rotas", []):
+        if r.get("resumo"):
+            txt.append("")
+            txt.append(f"*Ordem de entrega – Motorista {r['motorista']}*")
+            txt.extend(r["resumo"])
+    txt.append("")
+    txt.append("*Detalhes e mapas*")
     for r in plano.get("rotas", []):
         m = r.get("metricas", {})
         txt.append("")

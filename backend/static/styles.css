@@ -90,3 +90,8 @@ details summary{cursor:pointer;color:var(--acento);margin-top:8px}
   #mapa{height:calc(100vh - 150px)}.chat{height:calc(100vh - 130px)}
   .topo .desk{display:inline-block}
 }
+
+/* ordem de entrega resumida (bairro + horário) */
+.resumo-ordem { margin: 8px 0; padding: 8px 12px; background: #f4f7fb; border-radius: 10px; }
+.resumo-ordem summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+.resumo-ordem ol { margin: 6px 0 0 0; padding-left: 22px; line-height: 1.6; font-size: 15px; }

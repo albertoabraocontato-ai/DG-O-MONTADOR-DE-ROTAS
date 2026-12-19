@@ -229,7 +229,8 @@ function renderRotas(p) {
       <div class="metricas"><div><b>${m.paradas}</b><span>paradas</span></div><div><b>${m.km}</b><span>km</span></div><div><b>${m.direcao_min}</b><span>min direção</span></div><div><b>${m.total_min}</b><span>min total</span></div></div>
       ${m.espera_min ? `<p class="dica">⏳ Inclui ${m.espera_min} min de espera em entregas que não podem adiantar.</p>` : ""}
       ${m.atrasados ? `<p class="tag erro">${m.atrasados} parada(s) fora da janela</p>` : ""}
-      <div class="links">${links}<button class="btn mini" onclick="copiar(${ri})">📋 Copiar</button><button class="btn mini" onclick="whats(${ri})">WhatsApp</button><button class="btn mini leve" onclick="reotimizarM(${r.motorista})">♻ ordem</button></div>
+      <div class="links">${links}<button class="btn mini" onclick="copiar(${ri})">📋 Copiar</button><button class="btn mini" onclick="copiarResumo(${ri})">📋 Resumo</button><button class="btn mini" onclick="whats(${ri})">WhatsApp</button><button class="btn mini leve" onclick="reotimizarM(${r.motorista})">♻ ordem</button></div>
+      ${(r.resumo || []).length ? `<details class="resumo-ordem" open><summary>Ordem de entrega (bairro + horário)</summary><ol>${r.resumo.map((l) => `<li>${esc(l)}</li>`).join("")}</ol></details>` : ""}
       <div class="lista-paradas" data-m="${r.motorista}">${paradas}</div></div>`;
   }).join("");
   ativarArrastar();
@@ -251,6 +252,11 @@ window.subir = (m, id, d) => {
   acaoPlano("/reordenar", { motorista: m, ordem: o });
 };
 window.copiar = async (ri) => { await navigator.clipboard.writeText(textoCompartilhar(estado.plano, estado.plano.rotas[ri])); toast("Rota copiada"); };
+window.copiarResumo = async (ri) => {
+  const r = estado.plano.rotas[ri];
+  await navigator.clipboard.writeText(`Motorista ${r.motorista}\n` + (r.resumo || []).join("\n"));
+  toast("Ordem resumida copiada");
+};
 window.whats = (ri) => window.open("https://wa.me/?text=" + encodeURIComponent(textoCompartilhar(estado.plano, estado.plano.rotas[ri])), "_blank");
 window.editarItem = async (id) => {
   const i = estado.plano.itens.find((x) => x.id === id);
