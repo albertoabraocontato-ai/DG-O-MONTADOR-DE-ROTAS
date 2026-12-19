@@ -70,13 +70,87 @@ def _bonito(b: str) -> str:
     return b
 
 
-def bairro_info(it: dict) -> tuple[str, bool]:
-    """(bairro, conferir). conferir=True quando o bairro não está escrito no endereço do pedido
-    e veio do Google Maps (ou não foi achado): sai com * na frente para a equipe conferir."""
-    texto = " ".join(x for x in (it.get("endereco_original"), it.get("endereco")) if x)
+# bairros de BH que o sistema já reconhece no texto, mesmo sem a palavra "bairro";
+# a lista cresce sozinha com os bairros que o Google Maps já devolveu (geocache)
+BAIRROS_BH = """Aarão Reis, Aeroporto, Alípio de Melo, Alto Barroca, Alto Caiçaras, Anchieta, Bandeirantes, Barreiro,
+Barro Preto, Barroca, Belvedere, Betânia, Bonfim, Braúnas, Buritis, Cachoeirinha, Caiçaras, Caiçara, Calafate,
+Carlos Prates, Carmo, Castelo, Céu Azul, Centro, Cidade Jardim, Cidade Nova, Concórdia, Copacabana,
+Coração de Jesus, Coração Eucarístico, Cruzeiro, Dom Cabral, Dona Clara, Estoril, Etelvina Carneiro, Fernão Dias,
+Floresta, Funcionários, Gameleira, Garças, Grajaú, Gutierrez, Havaí, Heliópolis, Horto, Ipiranga, Itapoã,
+Itatiaia, Jaraguá, Jardim América, Jardim Atlântico, Juliana, Lagoinha, Liberdade, Lourdes, Luxemburgo, Manacás,
+Mangabeiras, Mantiqueira, Minaslândia, Nova Floresta, Nova Granada, Nova Suíça, Ouro Preto, Padre Eustáquio,
+Palmares, Pampulha, Paquetá, Planalto, Prado, Renascença, Sagrada Família, Santa Amélia, Santa Branca,
+Santa Efigênia, Santa Helena, Santa Inês, Santa Lúcia, Santa Mônica, Santa Rosa, Santa Tereza, Santo Agostinho,
+Santo Antônio, São Bento, São Francisco, São Gabriel, São José, São Lucas, São Luiz, São Pedro, Savassi, Serra,
+Silveira, Sion, Tupi, União, Universitário, Venda Nova, Vila Clóris, Vila Paris""".replace("\n", " ")
+
+_STOP = {"ap", "apto", "apartamento", "bloco", "bl", "casa", "loja", "sala", "fundos", "andar", "torre", "portaria",
+         "condominio", "edificio", "predio", "proximo", "esquina", "referencia", "cep", "mg", "brasil", "cobertura"}
+_conhecidos_cache = {"t": 0.0, "d": {}}
+
+
+def _conhecidos() -> dict:
+    import time
+    if time.time() - _conhecidos_cache["t"] < 600 and _conhecidos_cache["d"]:
+        return _conhecidos_cache["d"]
+    d = {chave(b): b.strip() for b in BAIRROS_BH.split(",") if b.strip()}
+    try:
+        from . import db
+        for r in db.conn().execute("SELECT endereco_formatado FROM geocache WHERE endereco_formatado IS NOT NULL"):
+            fmt = r[0] if not isinstance(r, dict) else r.get("endereco_formatado")
+            b = _bairro_formatado(fmt or "")
+            if b:
+                d.setdefault(chave(b), b)
+    except Exception:
+        pass
+    _conhecidos_cache.update(t=time.time(), d=d)
+    return d
+
+
+def _depois_do_numero(texto: str) -> str:
+    """Parte do endereço depois do número da casa (onde fica o bairro), para não confundir com o nome da rua."""
+    k = chave(texto)
+    m = re.search(r"\b\d+\b", k)
+    if m:
+        return k[m.end():]
+    return " ".join(k.split(" ")[1:]) if "," in texto else ""
+
+
+def _escrito(texto: str) -> str | None:
+    """Bairro que está escrito no endereço do pedido (com ou sem a palavra 'bairro')."""
+    conhecidos = _conhecidos()
     explicito = _bairro_texto(texto)
     if explicito:
-        return _bonito(explicito), False
+        return conhecidos.get(chave(explicito), explicito)
+    cauda = f" {_depois_do_numero(texto)} "
+    achados = [(cauda.find(f" {k} "), -len(k), nome) for k, nome in conhecidos.items() if k and f" {k} " in cauda]
+    if achados:
+        return min(achados)[2]
+    return None
+
+
+def _candidato_texto(texto: str) -> str | None:
+    """Último recurso antes do Google: trecho logo após o número ('Rua X 123 - Novo Bairro, ...')."""
+    from .parsing import _extrair_bairro
+    c = (_extrair_bairro(texto, texto) or "").strip()
+    palavras = chave(c).split()
+    if not palavras or any(p in _STOP for p in palavras) or chave(c) in _CIDADES:
+        return None
+    if len(palavras) == 1 and len(palavras[0]) < 5:
+        return None
+    return c
+
+
+def bairro_info(it: dict) -> tuple[str, bool]:
+    """(bairro, conferir). Primeiro reconhece o que está ESCRITO no pedido; só quando não há bairro escrito
+    busca no Google Maps, e aí sai com * na frente para a equipe conferir."""
+    texto = it.get("endereco_original") or it.get("endereco") or ""
+    escrito = _escrito(texto) or _candidato_texto(texto)
+    if escrito:
+        return _bonito(escrito), False
+    manual = (it.get("bairro") or "").strip()
+    if manual and not re.search(r"\d", manual) and len(manual) <= 30 and chave(manual) not in _CIDADES:
+        return _bonito(manual), False
     fmt = _formatado(it)
     b = _bairro_formatado(fmt) or _bairro_nominatim(fmt)
     if not b and it.get("lat") is not None:
@@ -86,10 +160,7 @@ def bairro_info(it: dict) -> tuple[str, bool]:
         except Exception:
             b = None
     if b:
-        return _bonito(b), chave(b) not in chave(texto)
-    manual = (it.get("bairro") or "").strip()
-    if manual and not re.search(r"\d", manual) and len(manual) <= 30 and chave(manual) not in _CIDADES:
-        return _bonito(manual), False
+        return _bonito(b), True
     return "Bairro não encontrado", True
 
 
