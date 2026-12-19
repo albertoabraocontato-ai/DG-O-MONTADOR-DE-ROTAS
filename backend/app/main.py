@@ -429,6 +429,21 @@ def mem_apagar(mid: str):
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
+def _versao_static() -> str:
+    """Muda sempre que app.js/styles.css mudam: o navegador baixa a versão nova sem precisar limpar cache."""
+    import hashlib
+    h = hashlib.md5()
+    for nome in ("app.js", "styles.css"):
+        h.update((STATIC / nome).read_bytes())
+    return h.hexdigest()[:10]
+
+
+VERSAO_STATIC = _versao_static()
+
+
 @app.get("/")
 def index():
-    return FileResponse(STATIC / "index.html")
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    html = html.replace("/static/app.js", f"/static/app.js?v={VERSAO_STATIC}") \
+               .replace("/static/styles.css", f"/static/styles.css?v={VERSAO_STATIC}")
+    return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
