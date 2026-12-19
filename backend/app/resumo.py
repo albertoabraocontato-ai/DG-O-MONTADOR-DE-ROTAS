@@ -130,15 +130,32 @@ def _escrito(texto: str) -> str | None:
 
 
 def _candidato_texto(texto: str) -> str | None:
-    """Último recurso antes do Google: trecho logo após o número ('Rua X 123 - Novo Bairro, ...')."""
-    from .parsing import _extrair_bairro
-    c = (_extrair_bairro(texto, texto) or "").strip()
-    palavras = chave(c).split()
-    if not palavras or any(p in _STOP for p in palavras) or chave(c) in _CIDADES:
+    """Bairro escrito sem a palavra 'bairro' e fora da lista: o trecho logo após o número
+    ('Rua X 55 São Geraldo Santa Luzia MG' -> 'São Geraldo (Santa Luzia)')."""
+    from .parsing import CIDADES_RMBH, RE_CEP, RE_COMPLEMENTO
+    m = re.search(r"\d+[.,]?\s*(.*)$", texto or "")
+    if not m:
+        return None
+    cauda = RE_COMPLEMENTO.sub(" ", RE_CEP.sub(" ", m.group(1)))
+    cauda = re.split(r"[,;/]|\s[-–]\s", cauda)
+    cauda = next((c.strip(" .-–") for c in cauda if re.search(r"[A-Za-zÀ-ú]{3}", c)), "")
+    cauda = re.sub(r"(?i)[\s,\-–]*\b(mg|minas gerais|brasil)\.?$", "", cauda).strip(" .-–")
+    cidade = None
+    for c in sorted(CIDADES_RMBH, key=len, reverse=True):
+        mm = re.search(rf"(?i)[\s,\-–]+{re.escape(c)}$", cauda)
+        if mm:
+            cidade, cauda = c, cauda[:mm.start()].strip(" .-–")
+            break
+    palavras = chave(cauda).split()
+    if not palavras or any(p in _STOP for p in palavras) or chave(cauda) in _CIDADES or len(palavras) > 4:
         return None
     if len(palavras) == 1 and len(palavras[0]) < 5:
         return None
-    return c
+    if re.search(r"\d", cauda):
+        return None
+    if cidade and chave(cidade) not in ("belo horizonte",):
+        return f"{_bonito(cauda)} ({cidade})"
+    return cauda
 
 
 def bairro_info(it: dict) -> tuple[str, bool]:
