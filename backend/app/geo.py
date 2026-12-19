@@ -105,6 +105,30 @@ def _geo_google(endereco):
             "endereco_formatado": top.get("formatted_address")}
 
 
+_reverso_cache: dict = {}
+
+
+def reverso(lat: float, lng: float) -> str | None:
+    """Endereço formatado do Google para uma coordenada (usado para achar o bairro). Conta na cota."""
+    k = (round(lat, 5), round(lng, 5))
+    if k in _reverso_cache:
+        return _reverso_cache[k]
+    fmt = None
+    if config.GOOGLE_MAPS_API_KEY and db.uso_get(_mes("google_geo")) < config.GOOGLE_GEO_LIMITE_MES:
+        try:
+            db.uso_add(_mes("google_geo"), 1)
+            r = httpx.get("https://maps.googleapis.com/maps/api/geocode/json",
+                          params={"latlng": f"{lat},{lng}", "key": config.GOOGLE_MAPS_API_KEY, "language": "pt-BR",
+                                  "result_type": "street_address|premise|route|sublocality"}, timeout=15)
+            data = r.json()
+            if data.get("status") == "OK" and data.get("results"):
+                fmt = data["results"][0].get("formatted_address")
+        except (httpx.HTTPError, ValueError):
+            fmt = None
+    _reverso_cache[k] = fmt
+    return fmt
+
+
 def _geo_nominatim(endereco):
     # política de uso do Nominatim: no máximo 1 requisição por segundo
     espera = 1.05 - (time.time() - _ultimo_nominatim[0])
