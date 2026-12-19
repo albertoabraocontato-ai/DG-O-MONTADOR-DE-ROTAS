@@ -34,6 +34,15 @@ def _chave_ok(valor: str | None) -> bool:
 
 
 @app.middleware("http")
+async def sem_cache_do_app(request: Request, call_next):
+    """Força o navegador a conferir a versão do app a cada abertura (senão fica com o JS antigo)."""
+    resp = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/static/") and not request.url.path.startswith("/static/vendor/"):
+        resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+@app.middleware("http")
 async def acesso_por_link(request: Request, call_next):
     """Login único sem senha: quem abre o link com ?chave=... fica liberado neste aparelho."""
     if not config.ACESSO_CHAVE or request.url.path.startswith("/static/") or request.url.path == "/saude":
