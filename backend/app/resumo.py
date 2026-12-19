@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import re
 
-from . import db
 from .parsing import CIDADES_RMBH, chave
 
 _CIDADES = {chave(c) for c in CIDADES_RMBH}
@@ -53,7 +52,11 @@ def _bairro_texto(texto: str) -> str | None:
 def bairro(it: dict) -> str:
     fmt = it.get("endereco_formatado")
     if not fmt and it.get("endereco"):
-        c = db.geocache_get(chave(it["endereco"]))
+        try:
+            from . import db
+            c = db.geocache_get(chave(it["endereco"]))
+        except Exception:  # fora do servidor (robô) não há banco
+            c = None
         fmt = (c or {}).get("endereco_formatado")
     b = _bairro_formatado(fmt or "")
     if not b:
