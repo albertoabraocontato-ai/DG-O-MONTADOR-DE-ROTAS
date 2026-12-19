@@ -166,17 +166,6 @@ def roteirizar(tela: str, data: dt.date, itens: list[dict]) -> dict:
 
 # ----------------------------------------------------------------- 4: mensagem e envio
 
-def _resumo_local(por_id, paradas):
-    """Mesmo formato do app ("Bairro 14h às 16h"), caso o servidor ainda não mande o resumo."""
-    try:
-        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "backend"))
-        from app import resumo
-        return resumo.resumo_rota(por_id, paradas)
-    except Exception as e:
-        log(f"Resumo local indisponível: {e}")
-        return []
-
-
 def montar_mensagem(tela, data, plano, sem_endereco):
     cfg = TELAS[tela]
     por_id = {it["id"]: it for it in plano["itens"]}
@@ -190,7 +179,8 @@ def montar_mensagem(tela, data, plano, sem_endereco):
         txt.append(b["explicacao"])
     # visão rápida: bairro + horário, um embaixo do outro
     for r in plano.get("rotas", []):
-        linhas = r.get("resumo") or _resumo_local(por_id, r.get("paradas", []))
+        # o servidor monta o resumo com o bairro do Google Maps; sem ele, o bloco não sai (evita "sem bairro")
+        linhas = r.get("resumo")
         if linhas:
             txt.append("")
             txt.append(f"*Ordem de entrega – Motorista {r['motorista']}*")
